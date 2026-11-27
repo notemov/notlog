@@ -1,0 +1,14 @@
+# Compiled output
+/target/
+debug/
+*.pdb
+*.exe
+
+# Cargo lock is fine for binaries
+# Cargo.lock
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

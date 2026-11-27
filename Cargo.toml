@@ -1,0 +1,12 @@
+[package]
+name = "sistem-monitor"
+version = "2.0.0"
+edition = "2021"
+description = "Masaüstü sistem monitörü - anlık CPU, bellek, disk ve ağ takibi"
+
+[dependencies]
+eframe = "0.30"
+sysinfo = "0.35"
+
+[build-dependencies]
+winresource = "0.1"
