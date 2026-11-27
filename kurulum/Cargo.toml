@@ -1,0 +1,11 @@
+[package]
+name = "notlog-kurulum"
+version = "1.0.0"
+edition = "2021"
+description = "notlog Sistem Monitörü otomatik kurulum aracı"
+
+[dependencies]
+eframe = "0.30"
+
+[build-dependencies]
+winresource = "0.1"

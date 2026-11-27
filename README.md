@@ -22,11 +22,13 @@ Uygulama açıldığında koyu temalı modern bir pencere açılır. Sol panelde
 
 ## Kurulum
 
-### Gereksinimler
+### Otomatik Kurulum (Önerilen)
+
+`notlog-kurulum.exe` dosyasını çalıştırdığınızda uygulama otomatik olarak `%LOCALAPPDATA%\notlog\notlog.exe` dizinine kurulur ve Masaüstü ile Başlat Menüsü kısayolları oluşturulur.
+
+### Kaynak Koddan Derleme
 
 - [Rust](https://rustup.rs/) (1.70+)
-
-### Derleme
 
 ```bash
 git clone https://github.com/notemov/notlog.git
@@ -34,15 +36,12 @@ cd notlog
 cargo build --release
 ```
 
-Derlenen dosya `target/release/sistem-monitor.exe` konumunda olacaktır.
-
-### Çalıştırma
+Kurulum aracını derlemek için:
 
 ```bash
-cargo run --release
+cd kurulum
+cargo build --release
 ```
-
-Ya da derlenen `.exe` dosyasına çift tıklayın.
 
 ## Kullanılan Teknolojiler
 
