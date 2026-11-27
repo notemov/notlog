@@ -222,7 +222,6 @@ impl eframe::App for KurulumUygulamasi {
                     ui.add_space(20.0);
                 });
 
-                // İlerleme çubuğu
                 let genislik = ui.available_width();
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(genislik, 22.0), egui::Sense::hover());

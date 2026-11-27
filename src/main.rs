@@ -7,10 +7,6 @@ use sysinfo::{Disks, Networks, System};
 
 const GECMIS: usize = 60;
 
-// ═══════════════════════════════════════════════════════════════
-//  Veri Tipleri
-// ═══════════════════════════════════════════════════════════════
-
 #[derive(Clone, Copy, PartialEq)]
 enum Sekme {
     GenelBakis,
@@ -32,10 +28,6 @@ struct Uygulama {
     onceki_tx: u64,
     son_yenileme: Instant,
 }
-
-// ═══════════════════════════════════════════════════════════════
-//  Yardımcı Fonksiyonlar
-// ═══════════════════════════════════════════════════════════════
 
 fn boyut_fmt(bayt: u64) -> String {
     const KB: f64 = 1024.0;
@@ -89,10 +81,6 @@ fn yuzde_rengi(yuzde: f32) -> Color32 {
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  İkon Oluşturma (Pencere ikonu)
-// ═══════════════════════════════════════════════════════════════
-
 fn ikon_olustur() -> egui::IconData {
     let w = 32usize;
     let h = 32usize;
@@ -129,19 +117,13 @@ fn ikon_olustur() -> egui::IconData {
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  Özel Widget'lar
-// ═══════════════════════════════════════════════════════════════
-
 fn ilerleme_ciz(ui: &mut egui::Ui, yuzde: f32, renk: Color32, yukseklik: f32, etiket: &str) {
     let genislik = ui.available_width().min(500.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(genislik, yukseklik), egui::Sense::hover());
     let painter = ui.painter();
 
-    // Arkaplan
     painter.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(35, 38, 48));
 
-    // Dolgu
     let oran = (yuzde / 100.0).clamp(0.0, 1.0);
     let dolgu_genislik = rect.width() * oran;
     if dolgu_genislik > 0.0 {
@@ -149,7 +131,6 @@ fn ilerleme_ciz(ui: &mut egui::Ui, yuzde: f32, renk: Color32, yukseklik: f32, et
         painter.rect_filled(dolgu_rect, Rounding::same(4.0), renk);
     }
 
-    // Metin
     let metin = if etiket.is_empty() {
         format!("{:.1}%", yuzde)
     } else {
@@ -170,10 +151,8 @@ fn grafik_ciz(ui: &mut egui::Ui, veri: &VecDeque<f32>, renk: Color32, yukseklik:
         ui.allocate_painter(egui::vec2(genislik, yukseklik), egui::Sense::hover());
     let rect = response.rect;
 
-    // Arkaplan
     painter.rect_filled(rect, Rounding::same(6.0), Color32::from_rgb(22, 25, 35));
 
-    // Izgaraçizgileri
     for i in 1..=3 {
         let y = rect.top() + rect.height() * i as f32 / 4.0;
         painter.line_segment(
@@ -182,7 +161,6 @@ fn grafik_ciz(ui: &mut egui::Ui, veri: &VecDeque<f32>, renk: Color32, yukseklik:
         );
     }
 
-    // Yüzde etiketleri
     for i in 0..=4 {
         let y = rect.top() + rect.height() * i as f32 / 4.0;
         painter.text(
@@ -199,7 +177,6 @@ fn grafik_ciz(ui: &mut egui::Ui, veri: &VecDeque<f32>, renk: Color32, yukseklik:
         return;
     }
 
-    // Noktaları hesapla
     let margin = 4.0;
     let noktalar: Vec<egui::Pos2> = veri
         .iter()
@@ -213,7 +190,6 @@ fn grafik_ciz(ui: &mut egui::Ui, veri: &VecDeque<f32>, renk: Color32, yukseklik:
         })
         .collect();
 
-    // Alan dolgusu (yarı saydam)
     let dolgu_renk = Color32::from_rgba_unmultiplied(renk.r(), renk.g(), renk.b(), 30);
     let alt = rect.bottom() - margin;
     for i in 0..noktalar.len().saturating_sub(1) {
@@ -230,7 +206,6 @@ fn grafik_ciz(ui: &mut egui::Ui, veri: &VecDeque<f32>, renk: Color32, yukseklik:
         ));
     }
 
-    // Çizgi
     for i in 0..noktalar.len().saturating_sub(1) {
         painter.line_segment(
             [noktalar[i], noktalar[i + 1]],
@@ -238,7 +213,6 @@ fn grafik_ciz(ui: &mut egui::Ui, veri: &VecDeque<f32>, renk: Color32, yukseklik:
         );
     }
 
-    // Son değer
     if let Some(&son) = veri.back() {
         if let Some(&son_nokta) = noktalar.last() {
             painter.circle_filled(son_nokta, 3.5, renk);
@@ -279,10 +253,6 @@ fn bilgi_satiri(ui: &mut egui::Ui, etiket: &str, deger: &str) {
     });
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  Uygulama Mantığı
-// ═══════════════════════════════════════════════════════════════
-
 impl Uygulama {
     fn new() -> Self {
         let mut sys = System::new_all();
@@ -310,7 +280,6 @@ impl Uygulama {
         let gecen = self.son_yenileme.elapsed().as_secs_f64().max(0.1);
         self.sys.refresh_all();
 
-        // CPU ortalaması
         let cpus = self.sys.cpus();
         let ort = cpus.iter().map(|c| c.cpu_usage()).sum::<f32>() / cpus.len().max(1) as f32;
         self.cpu_gecmisi.push_back(ort);
@@ -318,7 +287,6 @@ impl Uygulama {
             self.cpu_gecmisi.pop_front();
         }
 
-        // Bellek yüzdesi
         let toplam = self.sys.total_memory() as f64;
         let kullanilan = self.sys.used_memory() as f64;
         let yuzde = if toplam > 0.0 {
@@ -331,7 +299,6 @@ impl Uygulama {
             self.bellek_gecmisi.pop_front();
         }
 
-        // Ağ hızı
         let aglar = Networks::new_with_refreshed_list();
         let (rx, tx) = aglar.list().iter().fold((0u64, 0u64), |(r, t), (_, n)| {
             (r + n.total_received(), t + n.total_transmitted())
@@ -346,10 +313,6 @@ impl Uygulama {
         self.son_yenileme = Instant::now();
     }
 }
-
-// ═══════════════════════════════════════════════════════════════
-//  Sekme İçerikleri
-// ═══════════════════════════════════════════════════════════════
 
 fn genel_bakis_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     bolum_baslik(ui, "Sistem Bilgileri");
@@ -366,14 +329,12 @@ fn genel_bakis_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
             bilgi_satiri(ui, "Toplam İşlem:  ", &uygulama.sys.processes().len().to_string());
         });
 
-    // CPU
     bolum_baslik(ui, "İşlemci (CPU)");
     let cpu_ort = uygulama.cpu_gecmisi.back().copied().unwrap_or(0.0);
     ilerleme_ciz(ui, cpu_ort, yuzde_rengi(cpu_ort), 22.0, "CPU");
     ui.add_space(6.0);
     grafik_ciz(ui, &uygulama.cpu_gecmisi, Color32::from_rgb(0, 200, 120), 100.0);
 
-    // Bellek
     bolum_baslik(ui, "Bellek (RAM)");
     let bel_ort = uygulama.bellek_gecmisi.back().copied().unwrap_or(0.0);
     let toplam_bel = uygulama.sys.total_memory();
@@ -383,7 +344,6 @@ fn genel_bakis_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     ui.add_space(6.0);
     grafik_ciz(ui, &uygulama.bellek_gecmisi, Color32::from_rgb(50, 150, 255), 100.0);
 
-    // Diskler
     bolum_baslik(ui, "Diskler");
     let diskler = Disks::new_with_refreshed_list();
     for disk in diskler.list() {
@@ -400,7 +360,6 @@ fn genel_bakis_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
         ui.add_space(4.0);
     }
 
-    // Ağ
     bolum_baslik(ui, "Ağ");
     egui::Frame::none()
         .fill(Color32::from_rgb(24, 27, 38))
@@ -431,20 +390,17 @@ fn islemci_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
             System::physical_core_count().unwrap_or(0), cpus.len()));
     ui.add_space(10.0);
 
-    // Toplam CPU
     let ort = uygulama.cpu_gecmisi.back().copied().unwrap_or(0.0);
     ui.label(RichText::new(format!("Toplam Kullanım: {:.1}%", ort)).size(15.0).strong().color(Color32::WHITE));
     ui.add_space(4.0);
     ilerleme_ciz(ui, ort, yuzde_rengi(ort), 24.0, "");
     ui.add_space(8.0);
 
-    // Grafik
     ui.label(RichText::new("CPU Geçmişi (son 60 saniye)").color(Color32::from_rgb(140, 145, 165)));
     ui.add_space(4.0);
     grafik_ciz(ui, &uygulama.cpu_gecmisi, Color32::from_rgb(0, 200, 120), 140.0);
     ui.add_space(12.0);
 
-    // Çekirdek detayları
     ui.label(RichText::new("Çekirdek Kullanımları").size(14.0).strong().color(Color32::from_rgb(130, 185, 255)));
     ui.add_space(6.0);
 
@@ -501,12 +457,10 @@ fn bellek_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     ilerleme_ciz(ui, yuzde, yuzde_rengi(yuzde), 24.0, "");
     ui.add_space(8.0);
 
-    // Grafik
     ui.label(RichText::new("Bellek Geçmişi (son 60 saniye)").color(Color32::from_rgb(140, 145, 165)));
     ui.add_space(4.0);
     grafik_ciz(ui, &uygulama.bellek_gecmisi, Color32::from_rgb(50, 150, 255), 140.0);
 
-    // Swap
     let swap_toplam = uygulama.sys.total_swap();
     let swap_kullanilan = uygulama.sys.used_swap();
     if swap_toplam > 0 {
@@ -557,7 +511,6 @@ fn disk_ciz(ui: &mut egui::Ui) {
 fn ag_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     bolum_baslik(ui, "Ağ Bilgileri");
 
-    // Hız özeti
     egui::Frame::none()
         .fill(Color32::from_rgb(24, 27, 38))
         .rounding(Rounding::same(8.0))
@@ -576,7 +529,6 @@ fn ag_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
 
     ui.add_space(10.0);
 
-    // Arayüz detayları
     let aglar = Networks::new_with_refreshed_list();
     for (isim, veri) in aglar.list() {
         let gelen = veri.total_received();
@@ -621,7 +573,6 @@ fn islem_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
                 .striped(true)
                 .min_col_width(60.0)
                 .show(ui, |ui| {
-                    // Başlık
                     ui.label(RichText::new("PID").size(13.0).strong().color(Color32::from_rgb(130, 185, 255)));
                     ui.label(RichText::new("İşlem").size(13.0).strong().color(Color32::from_rgb(130, 185, 255)));
                     ui.label(RichText::new("CPU %").size(13.0).strong().color(Color32::from_rgb(130, 185, 255)));
@@ -655,16 +606,11 @@ fn islem_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     ui.add_space(20.0);
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  eframe::App Trait
-// ═══════════════════════════════════════════════════════════════
-
 impl eframe::App for Uygulama {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.yenile();
         ctx.request_repaint_after(Duration::from_secs(1));
 
-        // Kenar panel (navigasyon)
         egui::SidePanel::left("kenar_panel")
             .exact_width(185.0)
             .frame(
@@ -716,7 +662,6 @@ impl eframe::App for Uygulama {
                     ui.add_space(2.0);
                 }
 
-                // Alt bilgi
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     ui.add_space(10.0);
                     ui.label(
@@ -732,7 +677,6 @@ impl eframe::App for Uygulama {
                 });
             });
 
-        // Ana panel
         let sekme = self.sekme;
         egui::CentralPanel::default()
             .frame(
@@ -754,10 +698,6 @@ impl eframe::App for Uygulama {
             });
     }
 }
-
-// ═══════════════════════════════════════════════════════════════
-//  Giriş Noktası
-// ═══════════════════════════════════════════════════════════════
 
 fn main() -> eframe::Result {
     let ikon = ikon_olustur();
