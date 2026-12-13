@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, RichText, Rounding};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
-use sysinfo::{Disks, Networks, System};
+use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 const GECMIS: usize = 60;
 
@@ -19,6 +19,9 @@ enum Sekme {
 
 struct Uygulama {
     sys: System,
+    diskler: Disks,
+    aglar: Networks,
+    ilk_islemler: Vec<Pid>,
     sekme: Sekme,
     cpu_gecmisi: VecDeque<f32>,
     bellek_gecmisi: VecDeque<f32>,
@@ -255,20 +258,44 @@ fn bilgi_satiri(ui: &mut egui::Ui, etiket: &str, deger: &str) {
 
 impl Uygulama {
     fn new() -> Self {
-        let mut sys = System::new_all();
-        std::thread::sleep(Duration::from_millis(500));
-        sys.refresh_all();
+        let mut sys = System::new();
+        sys.refresh_cpu_all();
+        sys.refresh_memory();
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+        let aglar = Networks::new_with_refreshed_list();
+        let (onceki_rx, onceki_tx) = ag_toplami(&aglar);
 
         Self {
             sys,
+            diskler: Disks::new_with_refreshed_list(),
+            aglar,
+            ilk_islemler: Vec::new(),
             sekme: Sekme::GenelBakis,
             cpu_gecmisi: VecDeque::with_capacity(GECMIS),
             bellek_gecmisi: VecDeque::with_capacity(GECMIS),
             ag_hiz_gelen: 0.0,
             ag_hiz_giden: 0.0,
-            onceki_rx: 0,
-            onceki_tx: 0,
+            onceki_rx,
+            onceki_tx,
             son_yenileme: Instant::now(),
+        }
+    }
+
+    fn sekmeyi_yenile(&mut self) {
+        if matches!(self.sekme, Sekme::GenelBakis | Sekme::Diskler) {
+            self.diskler.refresh(true);
+        }
+        let bilgiler = match self.sekme {
+            Sekme::GenelBakis => ProcessRefreshKind::nothing(),
+            Sekme::Islemler => ProcessRefreshKind::nothing().with_cpu().with_memory(),
+            _ => return,
+        };
+        self.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, bilgiler);
+        if self.sekme == Sekme::Islemler {
+            let mut liste: Vec<_> = self.sys.processes().values().collect();
+            liste.sort_unstable_by_key(|p| std::cmp::Reverse(p.memory()));
+            self.ilk_islemler.clear();
+            self.ilk_islemler.extend(liste.iter().take(25).map(|p| p.pid()));
         }
     }
 
@@ -278,7 +305,9 @@ impl Uygulama {
         }
 
         let gecen = self.son_yenileme.elapsed().as_secs_f64().max(0.1);
-        self.sys.refresh_all();
+        self.sys.refresh_cpu_usage();
+        self.sys.refresh_memory();
+        self.sekmeyi_yenile();
 
         let cpus = self.sys.cpus();
         let ort = cpus.iter().map(|c| c.cpu_usage()).sum::<f32>() / cpus.len().max(1) as f32;
@@ -299,10 +328,8 @@ impl Uygulama {
             self.bellek_gecmisi.pop_front();
         }
 
-        let aglar = Networks::new_with_refreshed_list();
-        let (rx, tx) = aglar.list().iter().fold((0u64, 0u64), |(r, t), (_, n)| {
-            (r + n.total_received(), t + n.total_transmitted())
-        });
+        self.aglar.refresh(true);
+        let (rx, tx) = ag_toplami(&self.aglar);
         if self.onceki_rx > 0 {
             self.ag_hiz_gelen = rx.saturating_sub(self.onceki_rx) as f64 / gecen;
             self.ag_hiz_giden = tx.saturating_sub(self.onceki_tx) as f64 / gecen;
@@ -312,6 +339,12 @@ impl Uygulama {
 
         self.son_yenileme = Instant::now();
     }
+}
+
+fn ag_toplami(aglar: &Networks) -> (u64, u64) {
+    aglar.list().values().fold((0, 0), |(rx, tx), n| {
+        (rx + n.total_received(), tx + n.total_transmitted())
+    })
 }
 
 fn genel_bakis_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
@@ -345,8 +378,7 @@ fn genel_bakis_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     grafik_ciz(ui, &uygulama.bellek_gecmisi, Color32::from_rgb(50, 150, 255), 100.0);
 
     bolum_baslik(ui, "Diskler");
-    let diskler = Disks::new_with_refreshed_list();
-    for disk in diskler.list() {
+    for disk in uygulama.diskler.list() {
         let toplam = disk.total_space();
         let bos = disk.available_space();
         let kullanilan = toplam.saturating_sub(bos);
@@ -474,11 +506,10 @@ fn bellek_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     ui.add_space(20.0);
 }
 
-fn disk_ciz(ui: &mut egui::Ui) {
+fn disk_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     bolum_baslik(ui, "Disk Bilgileri");
 
-    let diskler = Disks::new_with_refreshed_list();
-    for disk in diskler.list() {
+    for disk in uygulama.diskler.list() {
         let toplam = disk.total_space();
         let bos = disk.available_space();
         let kullanilan = toplam.saturating_sub(bos);
@@ -529,8 +560,7 @@ fn ag_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
 
     ui.add_space(10.0);
 
-    let aglar = Networks::new_with_refreshed_list();
-    for (isim, veri) in aglar.list() {
+    for (isim, veri) in uygulama.aglar.list() {
         let gelen = veri.total_received();
         let giden = veri.total_transmitted();
         if gelen == 0 && giden == 0 {
@@ -559,8 +589,7 @@ fn ag_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
 fn islem_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
     bolum_baslik(ui, "En Çok Kaynak Kullanan İşlemler");
 
-    let mut islemler: Vec<_> = uygulama.sys.processes().values().collect();
-    islemler.sort_by(|a, b| b.memory().cmp(&a.memory()));
+    let islemler = uygulama.ilk_islemler.iter().filter_map(|pid| uygulama.sys.process(*pid));
 
     egui::Frame::none()
         .fill(Color32::from_rgb(24, 27, 38))
@@ -579,7 +608,7 @@ fn islem_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
                     ui.label(RichText::new("Bellek").size(13.0).strong().color(Color32::from_rgb(130, 185, 255)));
                     ui.end_row();
 
-                    for islem in islemler.iter().take(25) {
+                    for islem in islemler {
                         let bellek = islem.memory();
                         if bellek == 0 {
                             continue;
@@ -608,6 +637,10 @@ fn islem_ciz(ui: &mut egui::Ui, uygulama: &Uygulama) {
 
 impl eframe::App for Uygulama {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            return;
+        }
+        let onceki_sekme = self.sekme;
         self.yenile();
         ctx.request_repaint_after(Duration::from_secs(1));
 
@@ -677,6 +710,9 @@ impl eframe::App for Uygulama {
                 });
             });
 
+        if self.sekme != onceki_sekme {
+            self.sekmeyi_yenile();
+        }
         let sekme = self.sekme;
         egui::CentralPanel::default()
             .frame(
@@ -691,7 +727,7 @@ impl eframe::App for Uygulama {
                         Sekme::GenelBakis => genel_bakis_ciz(ui, self),
                         Sekme::Islemci => islemci_ciz(ui, self),
                         Sekme::Bellek => bellek_ciz(ui, self),
-                        Sekme::Diskler => disk_ciz(ui),
+                        Sekme::Diskler => disk_ciz(ui, self),
                         Sekme::Ag => ag_ciz(ui, self),
                         Sekme::Islemler => islem_ciz(ui, self),
                     });
@@ -721,4 +757,29 @@ fn main() -> eframe::Result {
             Ok(Box::new(Uygulama::new()))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hizli_yeniden_cizim_yeni_ornek_eklemez() {
+        let mut app = Uygulama::new();
+        app.son_yenileme -= Duration::from_secs(1);
+        app.yenile();
+        app.yenile();
+        assert_eq!(app.cpu_gecmisi.len(), 1);
+        assert_eq!(app.bellek_gecmisi.len(), 1);
+    }
+
+    #[test]
+    fn islem_listesi_bellege_gore_sirali_ve_sinirli() {
+        let mut app = Uygulama::new();
+        app.sekme = Sekme::Islemler;
+        app.sekmeyi_yenile();
+        assert_eq!(app.ilk_islemler.len(), app.sys.processes().len().min(25));
+        let bellek = |pid| app.sys.process(pid).unwrap().memory();
+        assert!(app.ilk_islemler.windows(2).all(|w| bellek(w[0]) >= bellek(w[1])));
+    }
 }
